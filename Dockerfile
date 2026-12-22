@@ -9,11 +9,8 @@ RUN npm run build
 
 FROM node:22-alpine
 WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=build /app/node_modules/ws node_modules/ws
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/client/dist client/dist
-RUN echo '{"type":"module"}' > package.json
 USER node
 EXPOSE 3001
-CMD ["node", "server/dist/main.js"]
+CMD ["node", "server/dist/main.mjs"]

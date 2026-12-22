@@ -26,25 +26,30 @@ npm run build && npm start   # tout sur http://localhost:3001
 
 `npm run build:single -w client` produit une page HTML unique, sans le mode en ligne.
 
-## Mettre en ligne
+## Mettre en ligne sur Vercel
 
-1. **Serveur (Render)** : New > Blueprint, choisir ce dépôt. `render.yaml` règle tout. Noter l'adresse obtenue.
-2. **Client (Vercel)** : importer le dépôt en laissant la racine par défaut (`vercel.json` règle le reste) et ajouter
-   la variable `VITE_SERVER_URL` avec l'adresse du serveur. Redéployer si elle est ajoutée après coup.
-3. Facultatif : sur Render, `ALLOWED_ORIGINS` limite les sites acceptés, par exemple `https://noctiluque*.vercel.app`.
+Tout tient dans un seul projet Vercel : le site et la fonction `/api/salon`.
 
-Le serveur sert aussi le client : l'adresse Render suffit pour jouer. Un `Dockerfile` convient aux autres hébergeurs.
+1. Importer le dépôt, en laissant tous les réglages par défaut.
+2. Onglet **Storage** du projet : ajouter **Upstash Redis** (offre gratuite) et le relier au projet.
+   Les variables `KV_REST_API_URL` et `KV_REST_API_TOKEN` sont alors créées toutes seules.
+3. Redéployer. `/api/salon` doit répondre `{"ok":true}`.
 
-**Limites à connaître.** Les salons vivent en mémoire : un redémarrage du serveur les efface, et il faut une seule
-instance. Sur l'offre gratuite de Render, le serveur s'endort après 15 minutes sans activité et met environ une minute
-à se réveiller ; le client patiente et réessaie.
+Sans base Redis, l'IA et le solo marchent ; seul le jeu en ligne affiche un message.
+
+**Consommation.** Le client relit la partie toutes les 2 secondes quand il attend l'autre joueur, toutes les
+8 secondes à son tour, et jamais quand l'onglet est caché. Un duel d'une heure demande environ 2 500 commandes Redis.
+Un salon inactif s'efface après 24 heures.
+
+Ailleurs que sur Vercel : `npm run build && npm start`, ou le `Dockerfile`. Sans Redis, les salons restent en mémoire.
 
 ## Organisation
 
 ```
 shared/   moteur, règles, IA, protocole (TypeScript pur, utilisé des deux côtés)
 client/   Vue 3 + Vite, IA dans un Web Worker, PWA
-server/   Node + ws, autorité sur les règles et le secret des grilles
+server/   API sans état (Vercel ou Node), autorité sur les règles et le secret des grilles
+scripts/  assemblage de la sortie Vercel
 ```
 
 Le plan de réalisation est dans [docs/PLAN.md](docs/PLAN.md).

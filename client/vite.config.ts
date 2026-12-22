@@ -27,6 +27,6 @@ export default defineConfig(({ mode }) => {
     plugins,
     define: { __SINGLE__: JSON.stringify(single) },
     build: { outDir: single ? 'dist-single' : 'dist', assetsInlineLimit: single ? 1e8 : 4096 },
-    server: { fs: { allow: ['..'] } },
+    server: { fs: { allow: ['..'] }, proxy: { '/api': 'http://localhost:3001' } },
   }
 })

@@ -2,7 +2,7 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 import { hashSeed, pieceSet, randomLayout, seeded, type GameOptions } from '../../../shared/src/engine'
 import { Match, type Action, type MatchView } from '../../../shared/src/match'
 import type { Level } from '../../../shared/src/ai'
-import type { ClientMsg, RoomState, ServerMsg } from '../../../shared/src/protocol'
+import type { ClientMsg, Reply, RoomState, Ticket } from '../../../shared/src/protocol'
 import AiWorker from './ai.worker?worker&inline'
 import { load, save } from './storage'
 
@@ -119,89 +119,114 @@ export const net = ref<'off' | 'connexion' | 'ok' | 'coupe'>('off')
 export const netError = ref('')
 export const onlineAvailable = !__SINGLE__
 
-function serverUrl(): string {
-  const raw = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `http://${location.hostname}:3001` : location.origin)
-  return raw.replace(/^http/, 'ws').replace(/\/$/, '')
-}
-interface Ticket { code: string; token: string }
-let ws: WebSocket | null = null
 let ticket: Ticket | null = load<Ticket | null>('salon', null)
-let retry = 0, retryTimer = 0, pinger = 0
-let wanted = false
-let pending: ClientMsg | null = null
 export const canRejoin = ref(!!ticket)
+/** Change à chaque entrée ou sortie : les réponses d'un ancien salon sont ignorées. */
+let visit = 0
+let timer = 0, fails = 0
 
-const send = (m: ClientMsg) => { if (ws?.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(m)); return true } return false }
+async function post(msg: ClientMsg): Promise<Reply> {
+  const r = await fetch('/api/salon', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(msg), signal: AbortSignal.timeout(12_000),
+  })
+  return await r.json() as Reply
+}
 
-function connect() {
-  clearTimeout(retryTimer)
-  if (ws && ws.readyState <= WebSocket.OPEN) return
-  net.value = room.value || retry ? 'coupe' : 'connexion'
-  let socket: WebSocket
-  try { socket = new WebSocket(serverUrl()) } catch { net.value = 'off'; netError.value = 'Adresse du serveur invalide.'; return }
-  ws = socket
-  socket.onopen = () => {
-    if (ws !== socket) return
-    retry = 0; net.value = 'ok'; netError.value = ''
-    if (pending) { send(pending); pending = null }
-    else if (ticket) send({ m: 'resume', ...ticket })
-    clearInterval(pinger)
-    pinger = window.setInterval(() => send({ m: 'ping' }), 25_000)
+/** Rythme des relectures : rapide quand on attend l'autre, plus lent quand c'est à nous. */
+function delay() {
+  if (fails) return Math.min(10_000, 1000 * 2 ** fails)
+  return myTurn.value ? 8000 : 2000
+}
+function schedule() {
+  clearTimeout(timer)
+  if (ticket && room.value && document.visibilityState === 'visible') timer = window.setTimeout(sync, delay())
+}
+
+function receive(r: Reply) {
+  if (r.closed) { endOnline(); netError.value = r.closed; say(r.closed); return }
+  if (r.error) say(r.error)
+  const s = r.state
+  if (!s || (room.value?.code === s.code && s.rev < room.value.rev)) return
+  room.value = s
+  mode.value = 'ligne'
+  if (s.view) { matchId.value = s.code + s.round; view.value = s.view }
+}
+
+async function sync() {
+  if (!ticket) return
+  const v = visit
+  try {
+    const r = await post({ m: 'sync', ...ticket, since: room.value?.stamp })
+    if (v !== visit) return
+    fails = 0; net.value = 'ok'
+    receive(r)
+  } catch {
+    if (v !== visit) return
+    if (++fails >= 2) net.value = 'coupe'
   }
-  socket.onmessage = e => { if (ws === socket) receive(JSON.parse(e.data)) }
-  socket.onclose = () => {
-    if (ws !== socket) return
-    ws = null
-    clearInterval(pinger)
-    if (!wanted) { net.value = 'off'; return }
-    net.value = room.value ? 'coupe' : 'connexion'
-    // Un hébergement gratuit peut mettre une minute à se réveiller.
-    if (++retry > 25) { wanted = false; net.value = 'off'; netError.value = 'Le serveur ne répond pas. Réessayez dans un instant.'; return }
-    retryTimer = window.setTimeout(connect, Math.min(5000, 600 * retry))
+  if (v === visit) schedule()
+}
+
+async function enter(msg: ClientMsg) {
+  const v = ++visit
+  netError.value = ''; net.value = 'connexion'; fails = 0
+  try {
+    const r = await post(msg)
+    if (v !== visit) return
+    if (!r.state) {
+      net.value = 'off'; netError.value = r.closed ?? r.error ?? 'Réponse inattendue du serveur.'
+      if (r.closed) forget()
+      if (msg.m === 'sync') say(netError.value)
+      return
+    }
+    if (r.token) { ticket = { code: r.state.code, token: r.token }; save('salon', ticket); canRejoin.value = true }
+    net.value = 'ok'
+    receive(r); schedule()
+  } catch {
+    if (v !== visit) return
+    net.value = 'off'; netError.value = 'Le serveur ne répond pas. Vérifiez votre connexion et réessayez.'
+    if (msg.m === 'sync') say(netError.value)
   }
 }
+const onlineName = () => (playerName() === 'Vous' ? '' : playerName())
+export function createRoom() { forget(); void enter({ m: 'create', name: onlineName(), options: options() }) }
+export function joinRoom(code: string) { forget(); void enter({ m: 'join', code, name: onlineName() }) }
+export function rejoin() { if (ticket) void enter({ m: 'sync', ...ticket }) }
 
-function receive(msg: ServerMsg) {
-  if (msg.m === 'joined') {
-    ticket = { code: msg.code, token: msg.token }
-    save('salon', ticket); canRejoin.value = true
-  } else if (msg.m === 'room') {
-    room.value = msg
-    mode.value = 'ligne'
-    if (msg.view) { matchId.value = msg.code + msg.round; view.value = msg.view }
-  } else if (msg.m === 'error') say(msg.text)
-  else if (msg.m === 'closed') { netError.value = msg.text; endOnline(); say(msg.text) }
+let sending = false
+async function sendOnline(msg: ClientMsg) {
+  if (sending) return
+  sending = true
+  const v = visit
+  clearTimeout(timer)
+  try {
+    const r = await post(msg)
+    if (v === visit) { fails = 0; net.value = 'ok'; receive(r) }
+  } catch { if (v === visit) say('Envoi impossible. Vérifiez votre connexion et réessayez.') }
+  sending = false
+  if (v === visit) schedule()
 }
-
-function open(msg: ClientMsg | null) {
-  netError.value = ''; wanted = true; retry = 0
-  if (msg && send(msg)) return
-  pending = msg
-  connect()
-}
-export function createRoom() { forget(); open({ m: 'create', name: playerName() === 'Vous' ? '' : playerName(), options: options() }) }
-export function joinRoom(code: string) { forget(); open({ m: 'join', code, name: playerName() === 'Vous' ? '' : playerName() }) }
-export function rejoin() { open(ticket ? { m: 'resume', ...ticket } : null) }
 
 function forget() { ticket = null; save('salon', null); canRejoin.value = false }
 function endOnline() {
-  wanted = false; pending = null; forget()
+  visit++; clearTimeout(timer); forget()
   room.value = null; view.value = null; mode.value = null; net.value = 'off'
-  clearTimeout(retryTimer); clearInterval(pinger)
-  const s = ws; ws = null; s?.close()
 }
-export const cancelOnline = () => { send({ m: 'leave' }); netError.value = ''; endOnline() }
-
+export function cancelOnline() {
+  if (ticket) void post({ m: 'leave', ...ticket }).catch(() => {})
+  netError.value = ''; endOnline()
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && wanted && !ws) { retry = 0; connect() }
+  clearTimeout(timer)
+  if (document.visibilityState === 'visible' && ticket && room.value) { fails = 0; void sync() }
 })
 
 // ------------------------------------------------------------------ commun
 export function act(action: Action): boolean {
   if (mode.value === 'ligne') {
-    if (send({ m: 'act', action })) return true
-    say('Connexion interrompue, reprise en cours…')
-    return false
+    if (!ticket || sending) return false
+    void sendOnline({ m: 'act', action, ...ticket })
+    return true
   }
   if (!match) return false
   const err = match.act(0, action)
@@ -212,7 +237,7 @@ export function act(action: Action): boolean {
 }
 
 export function rematch() {
-  if (mode.value === 'ligne') send({ m: 'rematch' })
+  if (mode.value === 'ligne') { if (ticket) void sendOnline({ m: 'rematch', ...ticket }) }
   else if (mode.value === 'ia') startAi()
   else startSolo(false)
 }

@@ -39,7 +39,7 @@ async function share() {
     </template>
 
     <template v-else-if="kind === 'ligne' && net === 'connexion'">
-      <p role="status"><b>Connexion au serveur…</b></p><p class="doux">S’il dormait, il lui faut environ une minute pour se réveiller.</p>
+      <p role="status"><b>Connexion au serveur…</b></p>
       <button class="btn large" @click="cancelOnline">Annuler</button>
     </template>
 
