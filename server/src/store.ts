@@ -12,18 +12,20 @@ export const TTL_S = 24 * 3600
 /** En mémoire : développement, tests et hébergement sur une seule machine. */
 export class MemoryStore implements Store {
   private map = new Map<string, { v: string; end: number }>()
-  async get(k: string) {
+  // Lecture synchrone : comparer puis écrire doit se faire sans interruption.
+  private peek(k: string) {
     const e = this.map.get(k)
     if (!e || e.end < Date.now()) { this.map.delete(k); return null }
     return e.v
   }
+  async get(k: string) { return this.peek(k) }
   async create(k: string, v: string) {
-    if ((await this.get(k)) !== null) return false
+    if (this.peek(k) !== null) return false
     for (const [key, e] of this.map) if (e.end < Date.now()) this.map.delete(key)
     this.map.set(k, { v, end: Date.now() + TTL_S * 1000 }); return true
   }
   async swap(k: string, old: string, v: string) {
-    if ((await this.get(k)) !== old) return false
+    if (this.peek(k) !== old) return false
     this.map.set(k, { v, end: Date.now() + TTL_S * 1000 }); return true
   }
   async del(k: string) { this.map.delete(k) }
