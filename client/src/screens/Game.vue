@@ -20,7 +20,9 @@ type Tab = 'fosse' | 'moi' | 'journal'
 const tab = ref<Tab>('fosse')
 const mine = ref<Layout>([])
 const guess = ref<Layout>([])
-const probing = ref(false)
+const marks = ref<number[]>([])
+const tool = ref<'pieces' | 'croix' | 'sonde'>('pieces')
+const probing = computed(() => tool.value === 'sonde')
 const selPort = ref<number | null>(null)
 const selCell = ref<number | null>(null)
 const myPort = ref<number | null>(null)
@@ -30,14 +32,14 @@ const endHidden = ref(false)
 
 // Le carnet suit la partie, même après un rechargement de la page.
 watch(matchId, id => {
-  const n = load<{ id: string; mine: Layout; guess: Layout} | null>('carnet', null)
+  const n = load<{ id: string; mine: Layout; guess: Layout; marks?: number[] } | null>('carnet', null)
   const same = n?.id === id
-  mine.value = same ? n!.mine : []; guess.value = same ? n!.guess : []
+  mine.value = same ? n!.mine : []; guess.value = same ? n!.guess : []; marks.value = (same && n!.marks) || []
   selPort.value = selCell.value = myPort.value = null
-  probing.value = unseen.value = endHidden.value = false
+  unseen.value = endHidden.value = false; tool.value = 'pieces'
   asking.value = null; tab.value = 'fosse'
 }, { immediate: true })
-watch([mine, guess], () => save('carnet', { id: matchId.value, mine: mine.value, guess: guess.value }))
+watch([mine, guess, marks], () => save('carnet', { id: matchId.value, mine: mine.value, guess: guess.value, marks: marks.value }))
 
 // ---- placement
 const WHY: Record<LayoutIssue['reason'], string> = {
@@ -73,6 +75,17 @@ const conflicts = computed(() => {
     } else if (e.t === 'cell') { total++; if (guessGrid.value[e.cell] >> 3 !== e.kind) { bad++; cells.push(e.cell) } }
   }
   return { ports, cells, bad, total }
+})
+/** Sans Méduse, un rayon limpide n'a rien touché : toute sa ligne est vide. */
+const sureEmpty = computed(() => {
+  const s = new Set<number>()
+  if (v.value.options.assist && v.value.phase === 'jeu') for (const e of me.value.log) {
+    if (e.t === 'cell' && e.kind === 0) s.add(e.cell)
+    if (e.t !== 'ray' || e.exit === null || e.mask || v.value.options.meduse) continue
+    const i = e.port % 9, vertical = Math.floor(e.port / 9) % 2 === 0
+    for (let k = 0; k < 9; k++) s.add(vertical ? k * 9 + i : i * 9 + k)
+  }
+  return [...s]
 })
 const over = computed(() => v.value.phase === 'fin')
 const shownLayout = computed(() => (over.value && foe.value.layout ? foe.value.layout : guess.value))
@@ -134,7 +147,7 @@ const hint = computed(() => {
   }
   if (selCell.value !== null) return probed.value.has(selCell.value) ? describe({ t: 'cell', cell: selCell.value, kind: probed.value.get(selCell.value)! }) : `Case ${cellLabel(selCell.value)}`
   if (conflicts.value.total) return conflicts.value.bad ? `${conflicts.value.bad} réponse${conflicts.value.bad > 1 ? 's' : ''} sur ${conflicts.value.total} ne colle${conflicts.value.bad > 1 ? 'nt' : ''} pas` : `Votre hypothèse colle aux ${conflicts.value.total} réponses`
-  return probing.value ? 'Choisissez une case' : canAsk.value ? 'Touchez un port du bord : le rayon partira de là' : 'Préparez votre hypothèse en attendant'
+  return probing.value ? 'Choisissez une case' : canAsk.value ? 'Touchez un port du bord' : 'Préparez votre hypothèse'
 })
 
 const result = computed(() => {
@@ -190,12 +203,12 @@ function leave() {
       <div class="cols">
         <section class="zone fosse">
           <h2 class="grand">{{ v.solo ? 'La fosse' : `Fosse de ${foe.name}` }}</h2>
-          <Board :label="`Fosse de ${foe.name}`" :editable="!over" :probing="probing && !over" :set="over ? undefined : set" :layout="shownLayout" :log="me.log"
+          <Board :label="`Fosse de ${foe.name}`" :editable="!over" :probing="probing && !over" :crossing="tool === 'croix' && !over" :marks="over ? [] : marks" :sure-empty="sureEmpty" @update:marks="marks = $event" :set="over ? undefined : set" :layout="shownLayout" :log="me.log"
             ports-active :ports-invite="canAsk && !probing" :sel-port="selPort" :sel-cell="selCell" :path="path" :wrong-ports="conflicts.ports" :wrong-cells="conflicts.cells"
             @update:layout="guess = $event" @port="pickPort" @cell="pickCell" />
           <div v-if="!over" class="barre">
-            <div v-if="v.options.sonde" class="outils" role="group" aria-label="Outil">
-              <button :aria-pressed="!probing" @click="probing = false; selCell = null">Placer</button><button :aria-pressed="probing" @click="probing = true; selPort = null">Sonder</button>
+            <div class="outils" role="group" aria-label="Outil">
+              <button :aria-pressed="tool === 'pieces'" @click="tool = 'pieces'; selCell = null">Pièces</button><button :aria-pressed="tool === 'croix'" @click="tool = 'croix'; selCell = null">Croix</button><button v-if="v.options.sonde" :aria-pressed="probing" @click="tool = 'sonde'; selPort = null">Sonder</button>
             </div>
             <p class="info" aria-live="polite">{{ hint }}</p>
           </div>

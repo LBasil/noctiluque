@@ -19,6 +19,9 @@ const parts = (m: number) => [1, 2, 4, 8].filter(b => m & b)
       <p><b>Sonder une case</b>, si l’option est activée. Vous apprenez la couleur de la créature qui s’y trouve, même si elle n’en occupe que la moitié.</p>
       <p><b>Proposer une solution</b> avec toutes les créatures. Vous avez droit à une erreur ; la seconde fait perdre la partie.</p>
     </section>
+    <section><h2>Prendre des notes</h2>
+      <p>L’outil <b>Croix</b> coche les cases que vous pensez vides : touchez-en une, ou glissez pour en cocher plusieurs. Avec l’assistance, les cases vides à coup sûr se cochent seules.</p>
+    </section>
     <section><h2>Le trajet du rayon</h2>
       <p>Sur une face en biais, il tourne à angle droit. Sur une face droite, il repart d’où il vient : le port affiche ↩.</p>
       <p>Chaque trajet marche dans les deux sens : un port de sortie n’a pas besoin d’être essayé.</p>

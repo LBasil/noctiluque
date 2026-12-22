@@ -8,6 +8,7 @@ depuis les bords, et leur sortie comme leur couleur trahissent ce qu'ils ont tou
 - **Explorer seul** : fosse au hasard ou fosse du jour, avec record.
 - **Méduse** (transparente, dévie sans colorer) et **Encre** (noire, absorbe) s'activent séparément.
 - Option **sondage de case** : demander la couleur d'une case au lieu d'envoyer un rayon (désactivée par défaut).
+- **Croix** pour quadriller la grille : appui ou glissé, et cases vides à coup sûr cochées par l'assistance.
 - S'installe sur l'écran d'accueil ; les modes hors ligne marchent sans connexion après la première visite.
 
 Le principe s'inspire du jeu de société *Orapa Mine* (Junghee Choi, Playte). Nom, univers, pièces, grille,

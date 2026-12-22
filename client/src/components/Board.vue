@@ -15,6 +15,11 @@ const props = defineProps<{
   editable?: boolean
   /** Mode sonde : un appui vise une case, les pièces sont translucides. */
   probing?: boolean
+  /** Mode croix : on coche les cases où l'on pense qu'il n'y a rien. */
+  crossing?: boolean
+  marks?: number[]
+  /** Cases vides à coup sûr, déduites des réponses. */
+  sureEmpty?: number[]
   portsActive?: boolean
   /** Attire l'œil sur les ports encore jouables. */
   portsInvite?: boolean
@@ -26,7 +31,7 @@ const props = defineProps<{
   wrongCells?: number[]
   label: string
 }>()
-const emit = defineEmits<{ 'update:layout': [Layout]; port: [number]; cell: [number] }>()
+const emit = defineEmits<{ 'update:layout': [Layout]; port: [number]; cell: [number]; 'update:marks': [number[]] }>()
 
 const svg = ref<SVGSVGElement>()
 const UNITS = SIZE + 2
@@ -84,7 +89,7 @@ function toUnits(e: PointerEvent) {
   return { x: ((e.clientX - r.left) / r.width) * UNITS - 1, y: ((e.clientY - r.top) / r.height) * UNITS - 1 }
 }
 function grab(e: PointerEvent, id: PieceId, from: Placement | null) {
-  if (!props.editable || props.probing || e.button > 0) return
+  if (!props.editable || props.probing || props.crossing || e.button > 0) return
   e.preventDefault()
   const u = toUnits(e), rot = from?.rot ?? 0, s = shapeOf(id, rot)
   drag.value = {
@@ -130,7 +135,7 @@ function turn(p: Placement) {
   emit('update:layout', [...without(p.id), { id: p.id, rot, x: Math.min(p.x, SIZE - s.w), y: Math.min(p.y, SIZE - s.h) }])
 }
 function onPieceKey(e: KeyboardEvent, p: Placement) {
-  if (!props.editable || props.probing) return
+  if (!props.editable || props.probing || props.crossing) return
   const d: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
   if (e.key === 'Enter' || e.key === ' ' || e.key.toLowerCase() === 'r') turn(p)
   else if (e.key === 'Delete' || e.key === 'Backspace') emit('update:layout', without(p.id))
@@ -150,22 +155,48 @@ function place(id: PieceId) {
   }
   emit('update:layout', [...props.layout, best ?? { id, x: 3, y: 3, rot: 0 }])
 }
+// ---- croix : un appui coche ou décoche, un glissé continue le même geste
+let paint: { add: boolean; pointer: number; last: number } | null = null
+function cellAt(e: PointerEvent) {
+  const u = toUnits(e), x = Math.floor(u.x), y = Math.floor(u.y)
+  return x < 0 || y < 0 || x >= SIZE || y >= SIZE ? -1 : y * SIZE + x
+}
+function paintStart(e: PointerEvent) {
+  if (!props.crossing || paint || e.button > 0) return
+  const c = cellAt(e)
+  if (c < 0) return
+  paint = { add: !props.marks?.includes(c), pointer: e.pointerId, last: -1 }
+  paintMove(e)
+}
+function paintMove(e: PointerEvent) {
+  if (!paint || e.pointerId !== paint.pointer) return
+  const c = cellAt(e)
+  if (c < 0 || c === paint.last) return
+  paint.last = c
+  const m = props.marks ?? [], has = m.includes(c)
+  if (paint.add && !has) emit('update:marks', [...m, c])
+  else if (!paint.add && has) emit('update:marks', m.filter(x => x !== c))
+}
+function paintEnd(e: PointerEvent) { if (e.pointerId === paint?.pointer) paint = null }
+
 function tapCell(c: number) { if (props.probing) emit('cell', c) }
 </script>
 
 <template>
   <div class="plateau">
-    <svg ref="svg" class="grille" :class="{ editable, probing }" :viewBox="`-1 -1 ${UNITS} ${UNITS}`" role="group" :aria-label="label">
+    <svg ref="svg" class="grille" :class="{ editable, probing, crossing }" :viewBox="`-1 -1 ${UNITS} ${UNITS}`" role="group" :aria-label="label"
+      @pointerdown="paintStart" @pointermove="paintMove" @pointerup="paintEnd" @pointercancel="paintEnd">
       <rect x="-.04" y="-.04" :width="SIZE + .08" :height="SIZE + .08" rx=".12" fill="#062d35" />
       <g v-for="c in cells" :key="c">
         <rect
           class="case" :x="(c % 9) + .02" :y="Math.floor(c / 9) + .02" width=".96" height=".96" rx=".08"
           :fill="c % 2 ? '#0a4651' : '#0c4e5a'" @click="tapCell(c)"
         />
+        <path v-if="marks?.includes(c) || sureEmpty?.includes(c)" class="croix" :class="{ sure: sureEmpty?.includes(c) }" :d="`M${(c % 9) + .3} ${Math.floor(c / 9) + .3}l.4 .4m0-.4l-.4 .4`" />
       </g>
 
       <g v-for="p in layout" :key="p.id" class="piece" :class="{ tenue: drag?.id === p.id && drag.moved }" :transform="`translate(${p.x} ${p.y})`"
-        :role="editable && !probing ? 'button' : 'img'" :tabindex="editable && !probing ? 0 : undefined"
+        :role="editable && !probing && !crossing ? 'button' : 'img'" :tabindex="editable && !probing && !crossing ? 0 : undefined"
         :aria-label="`${PIECES[p.id].name} en ${cellLabel(p.y * 9 + p.x)}${editable ? ' : Entrée pour tourner, flèches pour déplacer' : ''}`"
         @pointerdown="grab($event, p.id, p)" @keydown="onPieceKey($event, p)">
         <Creature :id="p.id" :rot="p.rot" :bad="bad.has(p.id)" />
@@ -200,7 +231,11 @@ function tapCell(c: number) { if (props.probing) emit('cell', c) }
       </g>
     </svg>
 
-    <div v-if="editable && set" class="reserve" aria-label="Créatures à placer">
+    <div v-if="crossing" class="reserve">
+      <p class="doux">Touchez une case, ou glissez sur plusieurs.</p>
+      <button type="button" class="effacer" :disabled="!marks?.length" @click="emit('update:marks', [])">Tout effacer</button>
+    </div>
+    <div v-else-if="editable && set" class="reserve" aria-label="Créatures à placer">
       <button v-for="id in spare" :key="id" type="button" :title="PIECES[id].name" :aria-label="`Placer ${PIECES[id].name}`"
         :class="{ tenue: drag?.id === id && drag.moved }" @pointerdown="grab($event, id, null)" @keydown.enter.prevent="place(id)">
         <svg :viewBox="`-.1 -.1 ${shapeOf(id, 0).w + .2} ${shapeOf(id, 0).h + .2}`" :style="{ width: shapeOf(id, 0).w * 17 + 'px' }"><Creature :id="id" /></svg>
@@ -216,9 +251,11 @@ function tapCell(c: number) { if (props.probing) emit('cell', c) }
 /* touch-action n'agit que sur le <svg> lui-même, pas sur ses groupes. */
 .grille.editable { touch-action: none; }
 .grille.editable .piece { cursor: grab; }
-.grille.probing .piece { opacity: .45; pointer-events: none; }
+.grille.probing .piece, .grille.crossing .piece { opacity: .45; pointer-events: none; }
 .grille:not(.editable) .piece { pointer-events: none; }
-.probing .case { cursor: pointer; }
+.probing .case, .crossing .case { cursor: pointer; }
+.croix { stroke: var(--creme); stroke-width: .09; stroke-linecap: round; pointer-events: none; }
+.croix.sure { stroke: #6fb0b3; stroke-width: .07; }
 .port .fond { stroke: #1f6f79; stroke-width: .04; }
 .port.vu .fond { stroke: #fff3d9; stroke-width: .05; }
 .port.actif { cursor: pointer; }
@@ -236,6 +273,8 @@ function tapCell(c: number) { if (props.probing) emit('cell', c) }
 @keyframes trait { from { stroke-dashoffset: var(--l); stroke-opacity: 0; } 1% { stroke-opacity: 1; } to { stroke-dashoffset: 0; } }
 .reserve { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; min-height: 58px; }
 .reserve button { height: 56px; min-width: 44px; padding: 6px; border-radius: 12px; background: var(--fond); display: grid; place-items: center; touch-action: none; cursor: grab; }
+.reserve .effacer { height: 44px; padding: 0 14px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.reserve .effacer:disabled { opacity: .5; }
 .reserve svg { display: block; overflow: visible; pointer-events: none; }
 .reserve p { font-size: 14px; text-align: center; }
 </style>
