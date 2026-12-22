@@ -68,11 +68,11 @@ function energy(g: Grid, obs: Obs[]): number {
 export interface Search { found: Layout[]; classes: number; hits: number; runs: number }
 
 /** Échantillonne des dispositions compatibles avec les réponses reçues. */
-export function sample(log: LogEntry[], set: PieceId[], ms: number, max: number, rng: Rng = Math.random): Search {
+export function sample(log: LogEntry[], set: PieceId[], ms: number, max: number, rng: Rng = Math.random, sonde = true): Search {
   const obs = toObs(log)
   const found = new Map<string, Layout>()
   // Une proposition refusée est une information : on ne la refait pas.
-  const refused = new Set(log.flatMap(e => (e.t === 'guess' && !e.ok && e.layout ? [signature(e.layout)] : [])))
+  const refused = new Set(log.flatMap(e => (e.t === 'guess' && !e.ok && e.layout ? [signature(e.layout, sonde)] : [])))
   const all = set.map(slots)
   const deadline = Date.now() + ms
   let hits = 0, runs = 0
@@ -91,7 +91,7 @@ export function sample(log: LogEntry[], set: PieceId[], ms: number, max: number,
       if (e < 0.01) {
         const layout = cur.map(s => s.p)
         if (!layoutIssues(layout).length) {
-          const sig = signature(layout)
+          const sig = signature(layout, sonde)
           if (!refused.has(sig)) {
             if (!found.has(sig)) found.set(sig, layout.map(p => ({ ...p })))
             if (!extra) { hits++; extra = k + 700 }
@@ -130,7 +130,7 @@ export function sample(log: LogEntry[], set: PieceId[], ms: number, max: number,
   return { found: [...found.values()], classes: found.size, hits, runs }
 }
 
-export interface AiInput { log: LogEntry[]; options: Pick<GameOptions, 'meduse' | 'encre'>; level: Level; lastChance: boolean }
+export interface AiInput { log: LogEntry[]; options: Pick<GameOptions, 'meduse' | 'encre' | 'sonde'>; level: Level; lastChance: boolean }
 
 const TUNING: Record<Level, { ms: number; max: number; sure: number }> = {
   facile: { ms: 700, max: 10, sure: 4 },
@@ -143,6 +143,7 @@ export function decide(input: AiInput, rng: Rng = Math.random, speed = 1): Actio
   const { log, level, lastChance } = input
   const set = pieceSet(input.options)
   const t = TUNING[level]
+  const sonde = !!input.options.sonde
   const asked = new Set<string>()
   for (const e of log) {
     if (e.t === 'ray') { asked.add('r' + e.port); if (e.exit !== null) asked.add('r' + e.exit) }
@@ -150,22 +151,25 @@ export function decide(input: AiInput, rng: Rng = Math.random, speed = 1): Actio
   }
   const questions = log.filter(e => e.t !== 'guess').length
   // Rien à déduire au tout début : on ouvre au hasard.
-  if (questions < 2 && !lastChance) return randomRay(asked, rng)
+  if (questions < 2 && !lastChance) return randomRay(asked, rng, sonde)
 
-  const res = sample(log, set, t.ms * speed, t.max, rng)
+  const res = sample(log, set, t.ms * speed, t.max, rng, sonde)
   if (lastChance) return res.found.length ? { a: 'guess', layout: pick(res.found, rng) } : { a: 'pass' }
   // Une seule hypothèse, retrouvée plusieurs fois depuis des départs différents : on se lance.
-  if (res.classes === 1 && res.hits >= t.sure && isValidLayout(res.found[0], set)) return { a: 'guess', layout: res.found[0] }
+  // Plus la partie avance, plus la recherche est difficile : on exige moins de confirmations.
+  const exhausted = !sonde && Array.from({ length: PORTS }, (_, p) => p).every(p => asked.has('r' + p))
+  const sure = exhausted ? 1 : questions > 22 ? 2 : t.sure
+  if (res.classes === 1 && res.hits >= sure && isValidLayout(res.found[0], set)) return { a: 'guess', layout: res.found[0] }
 
-  if (res.found.length < 2 || (level === 'facile' && rng() < 0.85)) return randomRay(asked, rng)
+  if (res.found.length < 2 || (level === 'facile' && rng() < 0.85)) return randomRay(asked, rng, sonde)
   const grids = res.found.map(toGrid)
   const scored: { action: Action; h: number }[] = []
   for (let p = 0; p < PORTS; p++) if (!asked.has('r' + p)) scored.push({ action: { a: 'ray', port: p }, h: entropy(grids.map(g => castFast(g, p))) })
-  for (let c = 0; c < CELLS; c++) if (!asked.has('c' + c)) scored.push({ action: { a: 'cell', cell: c }, h: entropy(grids.map(g => g[c] >> 3)) })
+  if (sonde) for (let c = 0; c < CELLS; c++) if (!asked.has('c' + c)) scored.push({ action: { a: 'cell', cell: c }, h: entropy(grids.map(g => g[c] >> 3)) })
   scored.sort((a, b) => b.h - a.h)
   const width = level === 'expert' ? 1 : level === 'normal' ? 12 : 20
   const useful = scored.slice(0, width).filter(s => s.h > 0)
-  return useful.length ? pick(useful, rng).action : randomRay(asked, rng)
+  return useful.length ? pick(useful, rng).action : randomRay(asked, rng, sonde)
 }
 
 function entropy(values: number[]): number {
@@ -176,10 +180,12 @@ function entropy(values: number[]): number {
   return h
 }
 const pick = <T,>(a: T[], rng: Rng): T => a[(rng() * a.length) | 0]
-function randomRay(asked: Set<string>, rng: Rng): Action {
+function randomRay(asked: Set<string>, rng: Rng, sonde: boolean): Action {
   const free: number[] = []
   for (let p = 0; p < PORTS; p++) if (!asked.has('r' + p)) free.push(p)
   if (free.length) return { a: 'ray', port: pick(free, rng) }
+  // Tous les ports sont connus : on rejoue un rayon en attendant de conclure.
+  if (!sonde) return { a: 'ray', port: (rng() * PORTS) | 0 }
   const cells: number[] = []
   for (let c = 0; c < CELLS; c++) if (!asked.has('c' + c)) cells.push(c)
   return { a: 'cell', cell: cells.length ? pick(cells, rng) : 0 }

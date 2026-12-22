@@ -111,13 +111,14 @@ export class Match {
         me.log.push({ t: 'ray', port: action.port, ...cast(toGrid(target), action.port) })
         break
       case 'cell':
+        if (!this.options.sonde) return 'Le sondage des cases est désactivé.'
         if (!Number.isInteger(action.cell) || action.cell < 0 || action.cell >= CELLS) return 'Case inconnue.'
         me.log.push({ t: 'cell', cell: action.cell, kind: probe(toGrid(target), action.cell) })
         break
       case 'guess': {
         if (!isValidLayout(action.layout, pieceSet(this.options))) return 'Placez toutes les créatures correctement avant de proposer.'
         // Deux dispositions qu'aucune question ne distingue sont toutes deux acceptées.
-        const ok = signature(action.layout) === signature(target)
+        const ok = signature(action.layout, !!this.options.sonde) === signature(target, !!this.options.sonde)
         me.log.push({ t: 'guess', ok, layout: action.layout.map(p => ({ ...p })) })
         if (ok) {
           if (this.lastChance) { this.end('egalite', 'egalite'); return null }

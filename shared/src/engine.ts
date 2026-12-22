@@ -46,6 +46,8 @@ export interface GameOptions {
   encre: boolean
   /** Compare l'hypothèse du joueur aux réponses déjà reçues. */
   assist: boolean
+  /** Autorise à demander le contenu d'une case, en plus des rayons. */
+  sonde?: boolean
 }
 
 export interface Placement { id: PieceId; x: number; y: number; rot: number }
@@ -246,11 +248,11 @@ export function isComplete(layout: Layout, set: PieceId[]): boolean {
 export const isValidLayout = (layout: Layout, set: PieceId[]) => isComplete(layout, set) && layoutIssues(layout).length === 0
 
 /** Empreinte de tout ce qu'on peut observer : deux dispositions de même empreinte sont indiscernables. */
-export function signature(layout: Layout): string {
+export function signature(layout: Layout, sonde = true): string {
   const g = toGrid(layout)
   let s = ''
   for (let p = 0; p < PORTS; p++) s += String.fromCharCode(castFast(g, p) + 32)
-  for (let c = 0; c < CELLS; c++) s += String.fromCharCode((g[c] >> 3) + 32)
+  if (sonde) for (let c = 0; c < CELLS; c++) s += String.fromCharCode((g[c] >> 3) + 32)
   return s
 }
 

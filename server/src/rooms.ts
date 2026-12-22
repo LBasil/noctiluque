@@ -25,7 +25,7 @@ const cleanName = (n: unknown) =>
 const cleanCode = (c: unknown) => (typeof c === 'string' && /^[A-Za-z]{4}$/.test(c) ? c.toUpperCase() : '')
 const cleanOptions = (o: unknown): GameOptions => {
   const r = (o && typeof o === 'object' ? o : {}) as Raw
-  return { meduse: r.meduse === true, encre: r.encre === true, assist: r.assist === true }
+  return { meduse: r.meduse === true, encre: r.encre === true, assist: r.assist === true, sonde: r.sonde === true }
 }
 function cleanAction(raw: unknown): Action | null {
   if (!raw || typeof raw !== 'object') return null

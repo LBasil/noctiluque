@@ -6,7 +6,7 @@ import {
 import { Match, parseLayout } from '../src/match'
 import { decide, sample } from '../src/ai'
 
-const FULLSET = { meduse: true, encre: true, assist: true }
+const FULLSET = { meduse: true, encre: true, assist: true, sonde: true }
 const port = (label: string) => 'NESO'.indexOf(label[0]) * SIZE + Number(label[1]) - 1
 const shot = (l: Layout, from: string) => {
   const r = cast(toGrid(l), port(from))
@@ -116,6 +116,11 @@ describe('partie', () => {
     expect(m.view(0).seats[1].layout).toEqual(b)
     expect(a.length).toBe(5)
   })
+  it('refuse le sondage quand il est désactivé', () => {
+    const { m } = setup()
+    expect(m.act(0, { a: 'cell', cell: 3 })).toMatch(/désactivé/)
+    expect(m.turn).toBe(0)
+  })
   it('se sauvegarde et se restaure', () => {
     const { m } = setup()
     m.act(0, { a: 'ray', port: 4 })
@@ -140,7 +145,7 @@ describe('IA', () => {
       }
     }
   })
-  it('gagne une partie complète', () => {
+  it('gagne une partie complète, rayons seuls', () => {
     const rng = seeded(11)
     const o = { meduse: false, encre: false, assist: true }
     const m = Match.solo(o, 'x', randomLayout(pieceSet(o), rng))

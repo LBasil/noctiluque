@@ -20,7 +20,6 @@ type Tab = 'fosse' | 'moi' | 'journal'
 const tab = ref<Tab>('fosse')
 const mine = ref<Layout>([])
 const guess = ref<Layout>([])
-const marks = ref<number[]>([])
 const probing = ref(false)
 const selPort = ref<number | null>(null)
 const selCell = ref<number | null>(null)
@@ -31,14 +30,14 @@ const endHidden = ref(false)
 
 // Le carnet suit la partie, même après un rechargement de la page.
 watch(matchId, id => {
-  const n = load<{ id: string; mine: Layout; guess: Layout; marks: number[] } | null>('carnet', null)
+  const n = load<{ id: string; mine: Layout; guess: Layout} | null>('carnet', null)
   const same = n?.id === id
-  mine.value = same ? n!.mine : []; guess.value = same ? n!.guess : []; marks.value = same ? n!.marks : []
+  mine.value = same ? n!.mine : []; guess.value = same ? n!.guess : []
   selPort.value = selCell.value = myPort.value = null
   probing.value = unseen.value = endHidden.value = false
   asking.value = null; tab.value = 'fosse'
 }, { immediate: true })
-watch([mine, guess, marks], () => save('carnet', { id: matchId.value, mine: mine.value, guess: guess.value, marks: marks.value }))
+watch([mine, guess], () => save('carnet', { id: matchId.value, mine: mine.value, guess: guess.value }))
 
 // ---- placement
 const WHY: Record<LayoutIssue['reason'], string> = {
@@ -91,7 +90,6 @@ function pickPort(p: number) {
   selPort.value = selPort.value === p ? null : p
 }
 function pickCell(c: number) { selPort.value = null; selCell.value = selCell.value === c ? null : c }
-function mark(c: number) { marks.value = marks.value.includes(c) ? marks.value.filter(x => x !== c) : [...marks.value, c] }
 const canAsk = computed(() => myTurn.value && !v.value.lastChance)
 const canFire = computed(() => canAsk.value && selPort.value !== null && !known.value.has(selPort.value))
 const canProbe = computed(() => canAsk.value && selCell.value !== null && !probed.value.has(selCell.value))
@@ -136,7 +134,7 @@ const hint = computed(() => {
   }
   if (selCell.value !== null) return probed.value.has(selCell.value) ? describe({ t: 'cell', cell: selCell.value, kind: probed.value.get(selCell.value)! }) : `Case ${cellLabel(selCell.value)}`
   if (conflicts.value.total) return conflicts.value.bad ? `${conflicts.value.bad} réponse${conflicts.value.bad > 1 ? 's' : ''} sur ${conflicts.value.total} ne colle${conflicts.value.bad > 1 ? 'nt' : ''} pas` : `Votre hypothèse colle aux ${conflicts.value.total} réponses`
-  return probing.value ? 'Choisissez une case' : 'Choisissez un port sur le bord'
+  return probing.value ? 'Choisissez une case' : canAsk.value ? 'Touchez un port du bord : le rayon partira de là' : 'Préparez votre hypothèse en attendant'
 })
 
 const result = computed(() => {
@@ -192,11 +190,11 @@ function leave() {
       <div class="cols">
         <section class="zone fosse">
           <h2 class="grand">{{ v.solo ? 'La fosse' : `Fosse de ${foe.name}` }}</h2>
-          <Board :label="`Fosse de ${foe.name}`" :editable="!over" :probing="probing && !over" :set="over ? undefined : set" :layout="shownLayout" :log="me.log" :marks="marks"
-            ports-active :sel-port="selPort" :sel-cell="selCell" :path="path" :wrong-ports="conflicts.ports" :wrong-cells="conflicts.cells"
-            @update:layout="guess = $event" @port="pickPort" @cell="pickCell" @mark="mark" />
+          <Board :label="`Fosse de ${foe.name}`" :editable="!over" :probing="probing && !over" :set="over ? undefined : set" :layout="shownLayout" :log="me.log"
+            ports-active :ports-invite="canAsk && !probing" :sel-port="selPort" :sel-cell="selCell" :path="path" :wrong-ports="conflicts.ports" :wrong-cells="conflicts.cells"
+            @update:layout="guess = $event" @port="pickPort" @cell="pickCell" />
           <div v-if="!over" class="barre">
-            <div class="outils" role="group" aria-label="Outil">
+            <div v-if="v.options.sonde" class="outils" role="group" aria-label="Outil">
               <button :aria-pressed="!probing" @click="probing = false; selCell = null">Placer</button><button :aria-pressed="probing" @click="probing = true; selPort = null">Sonder</button>
             </div>
             <p class="info" aria-live="polite">{{ hint }}</p>
@@ -204,7 +202,7 @@ function leave() {
           <div v-if="!over" class="rang">
             <button v-if="v.lastChance && myTurn" class="btn" @click="act({ a: 'pass' })">Renoncer</button>
             <button v-else-if="selCell !== null" class="btn clair" :disabled="!canProbe" @click="probe">Sonder {{ cellLabel(selCell) }}</button>
-            <button v-else class="btn clair" :disabled="!canFire" @click="fire">{{ selPort === null ? 'Envoyer un rayon' : `Rayon depuis ${portLabel(selPort)}` }}</button>
+            <button v-else class="btn clair" :disabled="!canFire" @click="fire">{{ selPort === null ? 'Envoyer le rayon' : `Rayon depuis ${portLabel(selPort)}` }}</button>
             <button class="btn fort" :disabled="!ready || !myTurn" @click="asking = 'proposer'">Proposer</button>
           </div>
           <div v-else class="rang"><p class="info">Touchez un port pour voir le vrai trajet.</p><button class="btn fort" @click="endHidden = false">Résultat</button></div>

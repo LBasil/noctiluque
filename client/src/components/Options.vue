@@ -14,6 +14,9 @@ import Creature from './Creature.vue'
     <label><svg viewBox="0 0 24 24" class="loupe"><circle cx="10" cy="10" r="6" /><path d="M15 15l6 6M7.500 10l2 2 3-4" /></svg>
       <span><b>Assistance</b><small>Trace les rayons dans votre hypothèse et signale les contradictions.</small></span>
       <input type="checkbox" role="switch" v-model="settings.assist" @change="saveSettings"></label>
+    <label><svg viewBox="0 0 24 24" class="loupe"><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="12" cy="12" r="2.500" /></svg>
+      <span><b>Sondage de case</b><small>Permet aussi de demander la couleur d’une case, à la place d’un rayon.</small></span>
+      <input type="checkbox" role="switch" v-model="settings.sonde" @change="saveSettings"></label>
   </fieldset>
 </template>
 <style scoped>

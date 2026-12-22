@@ -16,7 +16,7 @@ const parts = (m: number) => [1, 2, 4, 8].filter(b => m & b)
     <Board label="Exemple de rayon" :layout="demo" :log="log" :path="path" />
     <section><h2>À votre tour, une seule action</h2>
       <p><b>Envoyer un rayon</b> depuis un port du bord. Vous apprenez par où il ressort et de quelle couleur.</p>
-      <p><b>Sonder une case.</b> Vous apprenez la couleur de la créature qui s’y trouve, même si elle n’en occupe que la moitié.</p>
+      <p><b>Sonder une case</b>, si l’option est activée. Vous apprenez la couleur de la créature qui s’y trouve, même si elle n’en occupe que la moitié.</p>
       <p><b>Proposer une solution</b> avec toutes les créatures. Vous avez droit à une erreur ; la seconde fait perdre la partie.</p>
     </section>
     <section><h2>Le trajet du rayon</h2>

@@ -16,7 +16,8 @@ const props = defineProps<{
   /** Mode sonde : un appui vise une case, les pièces sont translucides. */
   probing?: boolean
   portsActive?: boolean
-  marks?: number[]
+  /** Attire l'œil sur les ports encore jouables. */
+  portsInvite?: boolean
   selPort?: number | null
   selCell?: number | null
   path?: RayPath | null
@@ -25,7 +26,7 @@ const props = defineProps<{
   wrongCells?: number[]
   label: string
 }>()
-const emit = defineEmits<{ 'update:layout': [Layout]; port: [number]; cell: [number]; mark: [number] }>()
+const emit = defineEmits<{ 'update:layout': [Layout]; port: [number]; cell: [number] }>()
 
 const svg = ref<SVGSVGElement>()
 const UNITS = SIZE + 2
@@ -88,7 +89,7 @@ function grab(e: PointerEvent, id: PieceId, from: Placement | null) {
   const u = toUnits(e), rot = from?.rot ?? 0, s = shapeOf(id, rot)
   drag.value = {
     id, rot, from, sx: e.clientX, sy: e.clientY, dx: from ? u.x - from.x : s.w / 2, dy: from ? u.y - from.y : s.h / 2,
-    x: from?.x ?? 0, y: from?.y ?? 0, moved: false, pointer: e.pointerId, lift: e.pointerType === 'touch' ? 1.3 : 0,
+    x: from?.x ?? 0, y: from?.y ?? 0, moved: false, pointer: e.pointerId, lift: e.pointerType === 'touch' && !from ? 1.3 : 0,
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', drop)
@@ -101,7 +102,7 @@ function move(e: PointerEvent) {
   if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7) return
   d.moved = true
   const u = toUnits(e)
-  // Au doigt, la pièce flotte au-dessus pour rester visible.
+  // Une pièce sortie de la réserve flotte au-dessus du doigt pour rester visible.
   d.x = u.x - d.dx; d.y = u.y - d.dy - d.lift
 }
 const without = (id: PieceId) => props.layout.filter(p => p.id !== id)
@@ -149,7 +150,7 @@ function place(id: PieceId) {
   }
   emit('update:layout', [...props.layout, best ?? { id, x: 3, y: 3, rot: 0 }])
 }
-function tapCell(c: number) { if (props.probing) emit('cell', c); else if (props.editable && props.marks) emit('mark', c) }
+function tapCell(c: number) { if (props.probing) emit('cell', c) }
 </script>
 
 <template>
@@ -161,7 +162,6 @@ function tapCell(c: number) { if (props.probing) emit('cell', c); else if (props
           class="case" :x="(c % 9) + .02" :y="Math.floor(c / 9) + .02" width=".96" height=".96" rx=".08"
           :fill="c % 2 ? '#0a4651' : '#0c4e5a'" @click="tapCell(c)"
         />
-        <path v-if="marks?.includes(c)" class="croix" :d="`M${(c % 9) + .36} ${Math.floor(c / 9) + .36}l.28 .28m0-.28l-.28 .28`" />
       </g>
 
       <g v-for="p in layout" :key="p.id" class="piece" :class="{ tenue: drag?.id === p.id && drag.moved }" :transform="`translate(${p.x} ${p.y})`"
@@ -184,7 +184,7 @@ function tapCell(c: number) { if (props.probing) emit('cell', c); else if (props
           :style="{ '--l': s.len, animationDelay: s.delay + 's', animationDuration: s.dur + 's' }" />
       </g>
 
-      <g v-for="q in ports" :key="q.p" class="port" :class="{ actif: portsActive, vu: q.hit, choisi: selPort === q.p || (path && path.result.exit === q.p) }"
+      <g v-for="q in ports" :key="q.p" class="port" :class="{ actif: portsActive, invite: portsInvite && !q.hit, vu: q.hit, choisi: selPort === q.p || (path && path.result.exit === q.p) }"
         :role="portsActive ? 'button' : undefined" :tabindex="portsActive ? 0 : undefined"
         :aria-label="q.hit ? `${q.name}, déjà lu : ${q.hit.text}` : `Port ${q.name}`"
         @click="portsActive && emit('port', q.p)" @keydown.enter.prevent="portsActive && emit('port', q.p)">
@@ -213,14 +213,16 @@ function tapCell(c: number) { if (props.probing) emit('cell', c); else if (props
 <style scoped>
 .plateau { display: grid; gap: 8px; justify-items: center; width: 100%; }
 .grille { width: 100%; max-width: var(--plateau, 560px); aspect-ratio: 1; display: block; overflow: visible; user-select: none; -webkit-user-select: none; position: relative; z-index: 2; }
-.grille.editable .piece { cursor: grab; touch-action: none; }
+/* touch-action n'agit que sur le <svg> lui-même, pas sur ses groupes. */
+.grille.editable { touch-action: none; }
+.grille.editable .piece { cursor: grab; }
 .grille.probing .piece { opacity: .45; pointer-events: none; }
 .grille:not(.editable) .piece { pointer-events: none; }
-.probing .case, .editable .case { cursor: pointer; }
-.croix { stroke: #7fb3b5; stroke-width: .08; stroke-linecap: round; pointer-events: none; }
+.probing .case { cursor: pointer; }
 .port .fond { stroke: #1f6f79; stroke-width: .04; }
 .port.vu .fond { stroke: #fff3d9; stroke-width: .05; }
 .port.actif { cursor: pointer; }
+.port.invite .fond { fill: #14707b; stroke: var(--soleil); stroke-width: .06; }
 .port.actif:hover:not(.vu) .fond { fill: #12707c; }
 .port.choisi .fond { stroke: var(--corail); stroke-width: .12; }
 .port text { font-family: var(--texte); font-weight: 700; pointer-events: none; }

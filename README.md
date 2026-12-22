@@ -7,6 +7,7 @@ depuis les bords, et leur sortie comme leur couleur trahissent ce qu'ils ont tou
 - **Jouer à deux en ligne** : salon à code de 4 lettres, reprise après coupure, revanche.
 - **Explorer seul** : fosse au hasard ou fosse du jour, avec record.
 - **Méduse** (transparente, dévie sans colorer) et **Encre** (noire, absorbe) s'activent séparément.
+- Option **sondage de case** : demander la couleur d'une case au lieu d'envoyer un rayon (désactivée par défaut).
 - S'installe sur l'écran d'accueil ; les modes hors ligne marchent sans connexion après la première visite.
 
 Le principe s'inspire du jeu de société *Orapa Mine* (Junghee Choi, Playte). Nom, univers, pièces, grille,

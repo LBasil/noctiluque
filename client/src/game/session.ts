@@ -9,11 +9,11 @@ import { load, save } from './storage'
 export type Mode = 'solo' | 'jour' | 'ia' | 'ligne'
 export const LEVEL_NAME: Record<Level, string> = { facile: 'Bernard-l’ermite', normal: 'Pieuvre', expert: 'Baudroie' }
 
-export const settings = reactive(load('reglages', {
-  name: '', level: 'normal' as Level, meduse: false, encre: false, assist: true,
-}))
+export const settings = reactive({
+  name: '', level: 'normal' as Level, meduse: false, encre: false, assist: true, sonde: false, ...load('reglages', {}),
+})
 export const saveSettings = () => save('reglages', { ...settings })
-const options = (): GameOptions => ({ meduse: settings.meduse, encre: settings.encre, assist: settings.assist })
+const options = (): GameOptions => ({ meduse: settings.meduse, encre: settings.encre, assist: settings.assist, sonde: settings.sonde })
 const playerName = () => settings.name.trim().slice(0, 16) || 'Vous'
 
 export const mode = ref<Mode | null>(null)
