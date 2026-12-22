@@ -30,7 +30,7 @@ npm run build && npm start   # tout sur http://localhost:3001
 
 Tout tient dans un seul projet Vercel : le site et la fonction `/api/salon`.
 
-1. Importer le dépôt, en laissant tous les réglages par défaut.
+1. Importer le dépôt avec **Root Directory** `./` et **Application Preset** sur **Other**.
 2. Onglet **Storage** du projet : ajouter **Upstash Redis** (offre gratuite) et le relier au projet.
    Les variables `KV_REST_API_URL` et `KV_REST_API_TOKEN` sont alors créées toutes seules.
 3. Redéployer. `/api/salon` doit répondre `{"ok":true}`.
@@ -41,7 +41,7 @@ Sans base Redis, l'IA et le solo marchent ; seul le jeu en ligne affiche un mess
 8 secondes à son tour, et jamais quand l'onglet est caché. Un duel d'une heure demande environ 2 500 commandes Redis.
 Un salon inactif s'efface après 24 heures.
 
-Ailleurs que sur Vercel : `npm run build && npm start`, ou le `Dockerfile`. Sans Redis, les salons restent en mémoire.
+Ailleurs que sur Vercel : `npm run build && npm start`. Sans Redis, les salons restent en mémoire.
 
 ## Organisation
 

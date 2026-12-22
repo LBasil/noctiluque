@@ -19,7 +19,7 @@
 4. **Serveur** : salons, jeton de reprise, forfait après 5 minutes, écritures concurrentes, contrôle des entrées.
 5. **Client** : placement au doigt, à la souris et au clavier ; hypothèse ; assistance ; journal ; règles.
 6. **Vérification** : tests automatiques et parties complètes dans un navigateur, mobile et PC.
-7. **Livraison** : intégration continue, Vercel, Docker.
+7. **Livraison** : intégration continue, Vercel.
 
 ## Pistes
 
