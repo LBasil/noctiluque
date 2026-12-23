@@ -5,11 +5,12 @@ import {
   type Layout, type LayoutIssue,
 } from '../../../shared/src/engine'
 import type { LogEntry } from '../../../shared/src/match'
-import { act, matchId, mode, myTurn, net, questionCount, quit, rematch, room, thinking, view } from '../game/session'
+import { act, located, matchId, mode, myTurn, net, questionCount, quit, rematch, room, thinking, view } from '../game/session'
 import { load, save } from '../game/storage'
 import Board from '../components/Board.vue'
 import Dots from '../components/Dots.vue'
 import Icon from '../components/Icon.vue'
+import MusicButton from '../components/MusicButton.vue'
 import Mixes from '../components/Mixes.vue'
 defineEmits<{ rules: [] }>()
 
@@ -132,6 +133,11 @@ watch(() => foe.value.log.length, (n, o) => {
 })
 function openTab(t: Tab) { tab.value = t; if (t === 'moi') unseen.value = false }
 
+const foeLocated = computed(() => {
+  const n = foe.value.located, total = set.value.length
+  if (mode.value === 'ligne') return `${foe.value.name} a posé ${n} créature${n > 1 ? 's' : ''} sur ${total} dans son hypothèse`
+  return n ? `${foe.value.name} pense avoir situé ${n} créature${n > 1 ? 's' : ''} sur ${total}` : `${foe.value.name} n’a encore situé aucune créature`
+})
 const lastFoe = computed(() => foe.value.log.at(-1))
 const status = computed(() => {
   if (v.value.phase === 'placement') return me.value.ready ? `${foe.value.name} place ses créatures…` : 'Cachez vos créatures'
@@ -147,6 +153,7 @@ const hintMask = computed(() => {
   return flash.value && e?.t === 'ray' ? e.mask : 0
 })
 const mixed = (mask: number) => (mask & (mask - 1)) !== 0
+watch(() => (over.value ? 0 : guess.value.length), n => { located.value = n }, { immediate: true })
 const hint = computed(() => {
   if (flash.value) return flash.value
   if (selPort.value !== null) {
@@ -185,7 +192,8 @@ function leave() {
     <header class="tete">
       <button class="rond" aria-label="Quitter la partie" @click="leave"><Icon n="retour" /></button>
       <p class="etat" role="status" :class="{ toi: myTurn }">{{ status }}</p>
-      <button class="rond" aria-label="Mélanges de couleurs" @click="asking = 'couleurs'"><Icon n="couleurs" /></button>
+      <MusicButton :class="{ large: v.phase !== 'placement' }" />
+      <button v-if="v.phase !== 'placement'" class="rond" aria-label="Mélanges de couleurs" @click="asking = 'couleurs'"><Icon n="couleurs" /></button>
       <button class="rond" aria-label="Règles" @click="$emit('rules')"><Icon n="aide" /></button>
     </header>
     <p v-if="net === 'coupe' && mode === 'ligne'" class="alerte" role="alert">Connexion perdue, reprise en cours…</p>
@@ -208,6 +216,7 @@ function leave() {
         <button role="tab" :aria-selected="tab === 'fosse'" @click="openTab('fosse')">{{ v.solo ? 'La fosse' : 'Fosse adverse' }}</button>
         <button v-if="!v.solo" role="tab" :aria-selected="tab === 'moi'" @click="openTab('moi')">Ma fosse<i v-if="unseen" aria-label="nouveau" /></button>
         <button role="tab" :aria-selected="tab === 'journal'" @click="openTab('journal')">Journal</button>
+        <MusicButton class="son" />
       </nav>
 
       <div class="cols">
@@ -235,6 +244,10 @@ function leave() {
           <section v-if="!v.solo" class="zone moi">
             <h2 class="grand">Ma fosse</h2>
             <Board label="Ma fosse" :layout="me.layout ?? []" :log="foe.log" :path="myPath" ports-active @port="myPort = myPort === $event ? null : $event" />
+            <div class="estime" role="status">
+              <p>{{ foeLocated }}</p>
+              <span aria-hidden="true"><i v-for="n in set.length" :key="n" :class="{ on: n <= foe.located }" /></span>
+            </div>
             <p class="info">{{ lastFoe ? `Dernier coup adverse : ${describe(lastFoe)}` : 'L’adversaire n’a encore rien demandé.' }}</p>
           </section>
           <section class="zone journal">
@@ -283,13 +296,18 @@ function leave() {
 .outils button { min-height: 40px; padding: 0 12px; border-radius: 9px; font-weight: 700; font-size: 15px; }
 .outils [aria-pressed=true] { background: var(--creme); color: var(--encre); }
 .onglets { display: flex; gap: 4px; }
-.onglets button { flex: 1; min-height: 44px; font-weight: 700; font-size: 15px; border-radius: 12px; position: relative; color: var(--doux); }
+.onglets button[role=tab] { flex: 1; min-height: 44px; font-weight: 700; font-size: 15px; border-radius: 12px; position: relative; color: var(--doux); }
 .onglets [aria-selected=true] { background: var(--fond); color: var(--creme); }
 .onglets i { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--corail); margin-left: 5px; top: 12px; }
+.estime { background: var(--fond); border-radius: 14px; padding: 10px 14px; display: grid; gap: 7px; justify-items: center; text-align: center; font-weight: 700; line-height: 1.25; }
+.estime p { text-wrap: balance; }
+.estime span { display: flex; gap: 6px; } .estime i { width: 26px; height: 9px; border-radius: 5px; background: var(--nuit); } .estime i.on { background: var(--corail); }
+.onglets .son { background: none; }
 .grand { display: none; }
 .journal { padding: 8px; } ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px 14px; }
 li { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; } li > i { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--creme); flex: none; }
 @media (max-width: 899px) {
+  .tete .large { display: none; }
   .zone.fosse, .zone.moi, .zone.journal { display: none; }
   .vue-fosse .zone.fosse, .vue-moi .zone.moi, .vue-journal .zone.journal { display: grid; }
 }

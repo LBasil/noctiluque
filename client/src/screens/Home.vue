@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { canRejoin, canResume, rejoin, resumeLocal } from '../game/session'
+import MusicButton from '../components/MusicButton.vue'
 import Creature from '../components/Creature.vue'
 defineEmits<{ go: ['solo' | 'ia' | 'ligne' | 'regles'] }>()
 </script>
 <template>
   <main class="accueil">
+    <MusicButton class="son" />
     <svg class="scene" viewBox="0 0 400 330" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
       <rect width="400" height="330" fill="#ffc91f" /><circle cx="318" cy="46" r="24" fill="#fff3d9" />
       <path d="M0 78q25-14 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0V330H0z" fill="#3fb6b0" />
@@ -38,6 +40,7 @@ defineEmits<{ go: ['solo' | 'ia' | 'ligne' | 'regles'] }>()
 .menu { width: 100%; max-width: 480px; margin: 0 auto; padding: 8px 20px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
 h1 { font-size: clamp(46px, 14vw, 64px); color: var(--creme); }
 p { margin-bottom: 8px; font-size: 17px; }
+.accueil { position: relative; } .son { position: absolute; z-index: 2; left: 14px; top: calc(12px + env(safe-area-inset-top)); }
 .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (min-width: 900px) {
   .accueil { flex-direction: row; } .scene { width: 58%; height: 100dvh; } .menu { align-content: center; margin: 0 auto; padding: 40px; }

@@ -130,6 +130,7 @@ export async function handle(raw: unknown, store: Store, now = Date.now()): Prom
       changed = true
     } else if (msg.m !== 'sync') return { error: 'Demande inconnue.' }
 
+    if (msg.m === 'sync' && match && typeof msg.located === 'number' && match.setLocated(seat as Seat, msg.located)) { room.match = match.save(); changed = true }
     const foe = room.players[other]
     if (msg.m === 'sync' && match && match.phase !== 'fin' && foe && now - foe.seen > ABSENCE_MS) {
       match.end(seat as Seat, 'absence'); room.match = match.save(); changed = true

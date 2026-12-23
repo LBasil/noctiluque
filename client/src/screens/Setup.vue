@@ -4,6 +4,7 @@ import type { Level } from '../../../shared/src/ai'
 import {
   LEVEL_NAME, best, cancelOnline, createRoom, joinRoom, net, netError, onlineAvailable, recordKey, room, saveSettings, say, settings, startAi, startSolo,
 } from '../game/session'
+import MusicButton from '../components/MusicButton.vue'
 import Icon from '../components/Icon.vue'
 import Options from '../components/Options.vue'
 
@@ -25,7 +26,7 @@ async function share() {
 </script>
 <template>
   <main class="page">
-    <header class="tete"><button class="rond" aria-label="Retour" @click="room || net !== 'off' ? cancelOnline() : $emit('back')"><Icon n="retour" /></button><h1>{{ TITLE[kind] }}</h1></header>
+    <header class="tete"><button class="rond" aria-label="Retour" @click="room || net !== 'off' ? cancelOnline() : $emit('back')"><Icon n="retour" /></button><h1>{{ TITLE[kind] }}</h1><MusicButton /></header>
 
     <template v-if="kind === 'ligne' && !onlineAvailable">
       <p>Le duel en ligne a besoin du serveur de jeu : il est disponible sur la version hébergée. Ici, vous pouvez affronter l’IA ou explorer seul.</p>

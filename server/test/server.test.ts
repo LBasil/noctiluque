@@ -71,6 +71,16 @@ for (const kind of ['mémoire', 'Redis']) describe(`salons (${kind})`, () => {
     expect((await handle({ m: 'join', code, name: 'C' }, store)).closed).toMatch(/complet/)
   })
 
+  it('partage le nombre de créatures situées, sans leur emplacement', async () => {
+    const store = make()
+    const { t } = await duel(store)
+    await handle({ m: 'sync', ...t[0], located: 3 }, store)
+    await handle({ m: 'sync', ...t[0], located: 99 }, store)
+    const seen = (await handle({ m: 'sync', ...t[1] }, store)).state!.view!
+    expect(seen.seats[0].located).toBe(3)
+    expect(seen.seats[0].layout).toBeNull()
+  })
+
   it('signale une absence, puis déclare forfait', async () => {
     const store = make()
     const { t } = await duel(store)

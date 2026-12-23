@@ -98,12 +98,13 @@ function aiTurn() {
   const current = match, id = ++job, started = Date.now()
   thinking.value = true
   worker ??= new AiWorker()
-  worker.onmessage = (e: MessageEvent<{ id: number; action: Action }>) => {
+  worker.onmessage = (e: MessageEvent<{ id: number; action: Action; located: number }>) => {
     if (e.data.id !== job || match !== current) return
     const wait = Math.max(0, 1100 - (Date.now() - started))
     window.setTimeout(() => {
       if (id !== job || match !== current) return
       thinking.value = false
+      current.setLocated(1, e.data.located)
       current.act(1, e.data.action)
       publish()
       aiTurn()
@@ -152,11 +153,14 @@ function receive(r: Reply) {
   if (s.view) { matchId.value = s.code + s.round; view.value = s.view }
 }
 
+/** Nombre de créatures posées dans l'hypothèse du joueur, transmis à la relecture suivante. */
+export const located = ref(0)
+
 async function sync() {
   if (!ticket) return
   const v = visit
   try {
-    const r = await post({ m: 'sync', ...ticket, since: room.value?.stamp })
+    const r = await post({ m: 'sync', ...ticket, since: room.value?.stamp, located: located.value })
     if (v !== visit) return
     fails = 0; net.value = 'ok'
     receive(r)

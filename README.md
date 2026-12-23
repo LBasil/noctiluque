@@ -10,6 +10,8 @@ depuis les bords, et leur sortie comme leur couleur trahissent ce qu'ils ont tou
 - Option **sondage de case** : demander la couleur d'une case au lieu d'envoyer un rayon (désactivée par défaut).
 - **Croix** pour quadriller la grille : appui ou glissé, et cases vides à coup sûr cochées par l'assistance.
 - **Aide-mémoire des couleurs** pendant la partie, et composition affichée à côté de chaque mélange.
+- **Estimation adverse** : sous votre fosse, le nombre de créatures que l'adversaire pense avoir situées.
+- **Musiques originales** synthétisées par le navigateur (`client/src/game/music.ts`) : aucun fichier à charger, bouton pour les couper.
 - S'installe sur l'écran d'accueil ; les modes hors ligne marchent sans connexion après la première visite.
 
 Le principe s'inspire du jeu de société *Orapa Mine* (Junghee Choi, Playte). Nom, univers, pièces, grille,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import { setPlaylist, sting } from './game/jukebox'
 import { room, toast, view } from './game/session'
 import Motifs from './components/Motifs.vue'
 import Rules from './components/Rules.vue'
@@ -10,6 +11,11 @@ import Setup from './screens/Setup.vue'
 const screen = ref<'accueil' | 'solo' | 'ia' | 'ligne'>('accueil')
 const rules = ref(false)
 const code = ref('')
+// Menu et placement en surface ; en partie, on plonge.
+watch(() => { const v = view.value; return v?.phase === 'jeu' ? (v.solo ? 'solo' : 'duel') : v?.phase === 'fin' ? 'fin' : 'menu' }, (now, before) => {
+  if (now === 'fin') { if (before) sting(view.value!.winner === view.value!.you || view.value!.winner === 'egalite'); setPlaylist(['surface'], 5) }
+  else setPlaylist(now === 'solo' ? ['abysse', 'courant'] : now === 'duel' ? ['courant', 'abysse'] : ['surface'])
+}, { immediate: true })
 onMounted(() => {
   const c = new URLSearchParams(location.search).get('salon')
   if (c) { code.value = c; screen.value = 'ligne'; try { history.replaceState(null, '', location.pathname) } catch { /* cadre isolé */ } }

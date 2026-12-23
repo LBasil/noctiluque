@@ -5,7 +5,7 @@ import type { Action, MatchView, Seat } from './match'
 export type ClientMsg =
   | { m: 'create'; name: string; options: GameOptions }
   | { m: 'join'; code: string; name: string }
-  | ({ m: 'sync'; since?: string } & Ticket)
+  | ({ m: 'sync'; since?: string; located?: number } & Ticket)
   | ({ m: 'act'; action: Action } & Ticket)
   | ({ m: 'rematch' } & Ticket)
   | ({ m: 'leave' } & Ticket)

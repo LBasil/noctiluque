@@ -22,7 +22,9 @@ export type Action =
 export type EndReason = 'trouve' | 'egalite' | 'erreurs' | 'abandon' | 'absence'
 export const ATTEMPTS = 2
 
-export interface SeatView { name: string; ready: boolean; attempts: number; log: LogEntry[]; layout: Layout | null }
+export interface SeatView { name: string; ready: boolean; attempts: number; log: LogEntry[]; layout: Layout | null
+  /** Nombre de créatures adverses que ce joueur pense avoir situées. */
+  located: number }
 export interface MatchView {
   solo: boolean
   options: GameOptions
@@ -36,7 +38,7 @@ export interface MatchView {
   seats: [SeatView, SeatView]
 }
 
-interface SeatState { name: string; layout: Layout | null; attempts: number; log: LogEntry[] }
+interface SeatState { name: string; layout: Layout | null; attempts: number; log: LogEntry[]; located?: number }
 
 const PIECE_IDS = new Set(['corail', 'soufre', 'lagon', 'nacre', 'perle', 'meduse', 'encre'])
 /** Nettoie une disposition reçue du réseau. */
@@ -143,6 +145,14 @@ export class Match {
     return null
   }
 
+  /** Seul le nombre est partagé, jamais l'emplacement. Vrai s'il a changé. */
+  setLocated(seat: Seat, n: number): boolean {
+    const max = pieceSet(this.options).length
+    if (this.phase !== 'jeu' || !Number.isInteger(n) || n < 0 || n > max || (this.seats[seat].located ?? 0) === n) return false
+    this.seats[seat].located = n
+    return true
+  }
+
   end(winner: Seat | 'egalite', reason: EndReason) {
     this.phase = 'fin'; this.winner = winner; this.reason = reason
   }
@@ -152,7 +162,7 @@ export class Match {
     const seat = (i: Seat): SeatView => {
       const s = this.seats[i]
       return {
-        name: s.name, ready: !!s.layout, attempts: s.attempts, 
+        name: s.name, ready: !!s.layout, attempts: s.attempts, located: s.located ?? 0,
         log: s.log.map(e => (e.t === 'guess' && i !== you ? { t: 'guess', ok: e.ok } : { ...e })),
         layout: i === you || this.phase === 'fin' ? s.layout?.map(p => ({ ...p })) ?? null : null,
       }

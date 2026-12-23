@@ -138,8 +138,28 @@ const TUNING: Record<Level, { ms: number; max: number; sure: number }> = {
   expert: { ms: 1600, max: 260, sure: 10 },
 }
 
+export interface Decision { action: Action; located: number }
+
+/** Pièces placées au même endroit dans au moins 80 % des hypothèses. */
+export function countLocated(found: Layout[], set: PieceId[]): number {
+  if (!found.length) return 0
+  return set.filter(id => {
+    const n = new Map<string, number>()
+    for (const l of found) { const p = l.find(q => q.id === id)!, k = `${p.x},${p.y},${p.rot}`; n.set(k, (n.get(k) ?? 0) + 1) }
+    return Math.max(...n.values()) >= found.length * 0.8
+  }).length
+}
+
+export const decide = (input: AiInput, rng: Rng = Math.random, speed = 1): Action => think(input, rng, speed).action
+
 /** Choisit le prochain coup à partir des seules informations légitimes. */
-export function decide(input: AiInput, rng: Rng = Math.random, speed = 1): Action {
+export function think(input: AiInput, rng: Rng = Math.random, speed = 1): Decision {
+  let located = 0
+  const action = choose(input, rng, speed, (found, set) => { located = countLocated(found, set) })
+  return { action, located }
+}
+
+function choose(input: AiInput, rng: Rng, speed: number, report: (found: Layout[], set: PieceId[]) => void): Action {
   const { log, level, lastChance } = input
   const set = pieceSet(input.options)
   const t = TUNING[level]
@@ -154,6 +174,8 @@ export function decide(input: AiInput, rng: Rng = Math.random, speed = 1): Actio
   if (questions < 2 && !lastChance) return randomRay(asked, rng, sonde)
 
   const res = sample(log, set, t.ms * speed, t.max, rng, sonde)
+  // Trop peu d'hypothèses indépendantes ne prouvent rien.
+  if (res.hits > 1) report(res.found, set)
   if (lastChance) return res.found.length ? { a: 'guess', layout: pick(res.found, rng) } : { a: 'pass' }
   // Une seule hypothèse, retrouvée plusieurs fois depuis des départs différents : on se lance.
   // Plus la partie avance, plus la recherche est difficile : on exige moins de confirmations.
