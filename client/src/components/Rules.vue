@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { TINTS, toGrid, tracePath, type Layout } from '../../../shared/src/engine'
+import { toGrid, tracePath, type Layout } from '../../../shared/src/engine'
 import Board from './Board.vue'
 import Icon from './Icon.vue'
+import Mixes from './Mixes.vue'
 defineEmits<{ close: [] }>()
 const demo: Layout = [{ id: 'perle', x: 1, y: 5, rot: 0 }, { id: 'corail', x: 5, y: 5, rot: 0 }, { id: 'lagon', x: 4, y: 1, rot: 0 }]
 const path = tracePath(toGrid(demo), 2)
 const log = [{ t: 'ray' as const, port: 2, exit: path.result.exit, mask: path.result.mask }]
-const mixes = [3, 5, 6, 7, 9, 10, 12, 11, 13, 14, 15]
-const parts = (m: number) => [1, 2, 4, 8].filter(b => m & b)
 </script>
 <template>
   <div class="page regles">
@@ -28,7 +27,7 @@ const parts = (m: number) => [1, 2, 4, 8].filter(b => m & b)
     </section>
     <section><h2>Les couleurs se mélangent</h2>
       <p>Toucher deux fois la même couleur ne change rien, et l’ordre ne compte pas. Un rayon limpide n’a touché aucune couleur.</p>
-      <ul class="mel"><li v-for="m in mixes" :key="m"><i v-for="b in parts(m)" :key="b" :style="{ background: TINTS[b].hex }" /><span>→</span><i class="gros" :style="{ background: TINTS[m].hex }" />{{ TINTS[m].name }}</li></ul>
+      <Mixes />
     </section>
     <section><h2>Placer ses créatures</h2>
       <p>Elles restent dans la grille, ne se chevauchent pas et ne se collent pas par un côté. Un contact par un coin est permis. Chacune doit pouvoir être touchée par au moins un rayon.</p>
@@ -44,7 +43,4 @@ const parts = (m: number) => [1, 2, 4, 8].filter(b => m & b)
 </template>
 <style scoped>
 section { display: grid; gap: 8px; } h2 { font-size: 23px; color: var(--soleil); }
-.mel { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
-.mel li { display: flex; align-items: center; gap: 5px; font-weight: 600; }
-i { width: 16px; height: 16px; border-radius: 50%; } i.gros { width: 24px; height: 24px; border-radius: 8px; margin-right: 3px; }
 </style>

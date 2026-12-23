@@ -8,7 +8,9 @@ import type { LogEntry } from '../../../shared/src/match'
 import { act, matchId, mode, myTurn, net, questionCount, quit, rematch, room, thinking, view } from '../game/session'
 import { load, save } from '../game/storage'
 import Board from '../components/Board.vue'
+import Dots from '../components/Dots.vue'
 import Icon from '../components/Icon.vue'
+import Mixes from '../components/Mixes.vue'
 defineEmits<{ rules: [] }>()
 
 const v = computed(() => view.value!)
@@ -27,7 +29,7 @@ const selPort = ref<number | null>(null)
 const selCell = ref<number | null>(null)
 const myPort = ref<number | null>(null)
 const unseen = ref(false)
-const asking = ref<'proposer' | 'quitter' | null>(null)
+const asking = ref<'proposer' | 'quitter' | 'couleurs' | null>(null)
 const endHidden = ref(false)
 
 // Le carnet suit la partie, même après un rechargement de la page.
@@ -138,6 +140,13 @@ const status = computed(() => {
   if (v.value.solo) return `${questionCount(v.value)} question${questionCount(v.value) > 1 ? 's' : ''} posée${questionCount(v.value) > 1 ? 's' : ''}`
   return myTurn.value ? 'À vous de jouer' : thinking.value ? `${foe.value.name} réfléchit…` : `Au tour de ${foe.value.name}`
 })
+/** Couleur du rayon affiché : celui du port choisi, sinon la dernière réponse. */
+const hintMask = computed(() => {
+  if (selPort.value !== null) return known.value.get(selPort.value)?.mask ?? 0
+  const e = me.value.log.at(-1)
+  return flash.value && e?.t === 'ray' ? e.mask : 0
+})
+const mixed = (mask: number) => (mask & (mask - 1)) !== 0
 const hint = computed(() => {
   if (flash.value) return flash.value
   if (selPort.value !== null) {
@@ -176,6 +185,7 @@ function leave() {
     <header class="tete">
       <button class="rond" aria-label="Quitter la partie" @click="leave"><Icon n="retour" /></button>
       <p class="etat" role="status" :class="{ toi: myTurn }">{{ status }}</p>
+      <button class="rond" aria-label="Mélanges de couleurs" @click="asking = 'couleurs'"><Icon n="couleurs" /></button>
       <button class="rond" aria-label="Règles" @click="$emit('rules')"><Icon n="aide" /></button>
     </header>
     <p v-if="net === 'coupe' && mode === 'ligne'" class="alerte" role="alert">Connexion perdue, reprise en cours…</p>
@@ -210,7 +220,7 @@ function leave() {
             <div class="outils" role="group" aria-label="Outil">
               <button :aria-pressed="tool === 'pieces'" @click="tool = 'pieces'; selCell = null">Pièces</button><button :aria-pressed="tool === 'croix'" @click="tool = 'croix'; selCell = null">Croix</button><button v-if="v.options.sonde" :aria-pressed="probing" @click="tool = 'sonde'; selPort = null">Sonder</button>
             </div>
-            <p class="info" aria-live="polite">{{ hint }}</p>
+            <p class="info" aria-live="polite">{{ hint }} <Dots v-if="mixed(hintMask)" :mask="hintMask" /></p>
           </div>
           <div v-if="!over" class="rang">
             <button v-if="v.lastChance && myTurn" class="btn" @click="act({ a: 'pass' })">Renoncer</button>
@@ -230,7 +240,7 @@ function leave() {
           <section class="zone journal">
             <h2 class="grand">Journal</h2>
             <p v-if="!me.log.length" class="doux">Vos questions et leurs réponses s’afficheront ici.</p>
-            <ol><li v-for="(e, i) in me.log" :key="i"><i :style="{ background: swatch(e) }" />{{ describe(e) }}</li></ol>
+            <ol><li v-for="(e, i) in me.log" :key="i"><i :style="{ background: swatch(e) }" />{{ describe(e) }}<Dots v-if="e.t === 'ray' && mixed(e.mask)" :mask="e.mask" /></li></ol>
           </section>
         </aside>
       </div>
@@ -242,6 +252,10 @@ function leave() {
           <p>{{ v.lastChance ? 'C’est votre dernière chance.' : me.attempts > 1 ? 'Une erreur vous coûte votre tour. La seconde fait perdre la partie.' : 'Attention : une nouvelle erreur fait perdre la partie.' }}</p>
           <p v-if="conflicts.bad"><b>Elle contredit {{ conflicts.bad }} réponse{{ conflicts.bad > 1 ? 's' : '' }} déjà reçue{{ conflicts.bad > 1 ? 's' : '' }}.</b></p>
           <button class="btn fort" @click="propose">Proposer</button><button class="btn" @click="asking = null">Vérifier encore</button></template>
+        <template v-else-if="asking === 'couleurs'"><h2>Mélanges de couleurs</h2>
+          <Mixes :current="hintMask" />
+          <p>Limpide : aucune couleur touchée. L’ordre et le nombre de passages ne comptent pas.</p>
+          <button class="btn fort" @click="asking = null">Fermer</button></template>
         <template v-else><h2>Quitter la partie ?</h2><p>{{ foe.name }} gagnera par abandon.</p>
           <button class="btn fort" @click="quit">Quitter</button><button class="btn" @click="asking = null">Rester</button></template>
       </div>
@@ -274,7 +288,7 @@ function leave() {
 .onglets i { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--corail); margin-left: 5px; top: 12px; }
 .grand { display: none; }
 .journal { padding: 8px; } ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px 14px; }
-li { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; } li i { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--creme); flex: none; }
+li { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; } li > i { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--creme); flex: none; }
 @media (max-width: 899px) {
   .zone.fosse, .zone.moi, .zone.journal { display: none; }
   .vue-fosse .zone.fosse, .vue-moi .zone.moi, .vue-journal .zone.journal { display: grid; }
